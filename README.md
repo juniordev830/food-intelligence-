@@ -1,5 +1,7 @@
 # Food Intelligence
 
+**Navegação** · [Objetivos](#objetivos) · [Stack](#stack) · [Configuração local](#configuração-local) · [Código e estudo](docs/ENGENHARIA_REVERSA.md) · [API](docs/API.md)
+
 Plataforma experimental de Machine Learning para analisar dados sintéticos de uma distribuidora B2B de alimentos. O projeto reúne módulos para previsão de churn, recomendação de produtos e análise de elasticidade-preço, além de uma API baseada em FastAPI.
 
 > **Aviso:** os dados são sintéticos e os modelos são demonstrativos. Resultados não devem ser usados para decisões comerciais reais sem validação, avaliação e revisão de domínio.
@@ -95,3 +97,9 @@ Projeto de portfólio em desenvolvimento.
 ## Verificação antes de contribuir
 
 O [guia de validação](docs/GUIA_DE_VALIDACAO.md) descreve o estado do código, as verificações reproduzíveis e os riscos a observar ao revisar novas alterações.
+
+## Código e roteiro de estudo
+
+Que separação entre geração, treino e inferência ajuda a impedir vazamento de dados? O [guia de engenharia reversa](docs/ENGENHARIA_REVERSA.md) reúne o mapa dos módulos e uma pergunta técnica baseada no projeto.
+
+Mantido por [João Junior](https://github.com/juniordev830).
