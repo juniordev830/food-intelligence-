@@ -1,6 +1,7 @@
 """Testes do gerador de dados sintéticos."""
 
 import pandas as pd
+import pytest
 
 from food_intelligence.data_generator import generate_dataset
 
@@ -42,3 +43,19 @@ def test_cliente_so_compra_depois_do_cadastro():
     tables = _small(seed=2)
     merged = tables["orders"].merge(tables["customers"], on="customer_id")
     assert (merged["order_date"] >= merged["signup_date"]).all()
+
+@pytest.mark.parametrize("n_products", [1, 2, 3])
+def test_catalogo_pequeno_gera_pedidos_reproduziveis(n_products):
+    args = {"n_customers": 4, "n_products": n_products, "seed": 42}
+    tables = generate_dataset(**args)
+    assert len(tables["products"]) == n_products
+    assert not tables["orders"].empty
+    assert set(tables["orders"]["product_id"]) <= set(tables["products"]["product_id"])
+    pd.testing.assert_frame_equal(tables["orders"], generate_dataset(**args)["orders"])
+
+
+@pytest.mark.parametrize("name", ["n_customers", "n_products"])
+@pytest.mark.parametrize("invalid_count", [0, -1, True, 1.5])
+def test_quantidade_invalida_tem_mensagem_clara(name, invalid_count):
+    with pytest.raises(ValueError, match=name):
+        generate_dataset(**{name: invalid_count})

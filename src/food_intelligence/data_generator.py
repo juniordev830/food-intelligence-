@@ -11,13 +11,14 @@ feature nos modelos (isso seria trapaça).
 
 A simulação embute três padrões que os módulos de ML precisam descobrir:
 1. Clientes com pouca frequência de compra tendem a abandonar a base (churn).
-2. Clientes compram principalmente de 2 categorias favoritas (recomendação).
+2. Clientes compram principalmente de até 2 categorias favoritas (recomendação).
 3. Quando o preço sobe, a quantidade cai, com sensibilidade diferente por
    produto (elasticidade-preço).
 """
 
 from __future__ import annotations
 
+from numbers import Integral
 from pathlib import Path
 
 import numpy as np
@@ -48,6 +49,9 @@ def generate_dataset(
     seed: int = config.RANDOM_SEED,
 ) -> dict[str, pd.DataFrame]:
     """Gera as três tabelas sintéticas de forma reproduzível (mesma seed = mesmos dados)."""
+    for name, value in (("n_customers", n_customers), ("n_products", n_products)):
+        if isinstance(value, bool) or not isinstance(value, Integral) or value < 1:
+            raise ValueError(f"{name} deve ser um inteiro positivo")
     rng = np.random.default_rng(seed)
     start = pd.Timestamp(config.SIMULATION_START)
     horizon = config.SIMULATION_DAYS
@@ -91,7 +95,8 @@ def generate_dataset(
     )
 
     # ---------- 3. Pedidos ----------
-    cat_names = sorted(CATEGORY_BASE_PRICE)
+    cat_names = sorted(set(categories))
+    favorite_count = min(2, len(cat_names))
     prod_ids = products["product_id"].to_numpy()
     prod_base_price = products["base_price"].to_numpy()
     prod_elasticity = products["elasticidade_real"].to_numpy()
@@ -105,8 +110,8 @@ def generate_dataset(
         segment = segments[i]
         rate_per_day = orders_per_month[i] / 30
 
-        # Cada cliente tem 2 categorias favoritas: é isso que cria padrões de recomendação
-        fav_cats = rng.choice(cat_names, size=2, replace=False)
+        # Escolha apenas categorias com produtos e preserve o padrão de recomendação.
+        fav_cats = rng.choice(cat_names, size=favorite_count, replace=False)
         fav_idx = np.flatnonzero(np.isin(prod_category, fav_cats))
 
         t = float(signup_day[i])
