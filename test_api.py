@@ -3,6 +3,7 @@
 import os
 
 import joblib
+import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
@@ -139,3 +140,22 @@ def test_model_store_reloads_artifact_when_file_changes(tmp_path):
     )
 
     assert store.get("sample") == {"version": 2}
+
+
+@pytest.mark.parametrize("ligacao, esperado", [
+    (0.0, []),
+    (0.5, [{"product_id": "A", "score": 0.5}, {"product_id": "B", "score": 0.5}]),
+])
+def test_recomendacoes_nao_completam_lista_sem_evidencia_e_desempatam_por_id(tmp_path, ligacao, esperado):
+    ids = ["BASE", "B", "A", "SEM_RELACAO"]
+    matriz = pd.DataFrame(
+        [[1, ligacao, ligacao, 0], [ligacao, 1, 0, 0], [ligacao, 0, 1, 0], [0, 0, 0, 1]],
+        index=ids, columns=ids,
+    )
+    joblib.dump(matriz, tmp_path / "recommender.joblib")
+    with TestClient(create_app(tmp_path)) as test_client:
+        resposta = test_client.post(
+            "/recommendations", json={"purchased_product_ids": ["BASE", "BASE"], "top_n": 3},
+        )
+    assert resposta.status_code == 200
+    assert resposta.json() == {"recommendations": esperado}

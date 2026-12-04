@@ -34,6 +34,7 @@ def build_similarity(orders: pd.DataFrame) -> pd.DataFrame:
 def recommend(similarity: pd.DataFrame, purchased: list[str], top_n: int = 5) -> list[dict]:
     """Sugere até `top_n` produtos ainda não comprados pelo cliente.
 
+    Só inclui candidatos com similaridade positiva; empates usam o ID do produto.
     Lança ValueError se algum produto informado não existir no catálogo.
     """
     unique = list(dict.fromkeys(purchased))  # remove duplicados mantendo a ordem
@@ -46,5 +47,7 @@ def recommend(similarity: pd.DataFrame, purchased: list[str], top_n: int = 5) ->
     # Não faz sentido recomendar o que o cliente já compra
     scores = scores.drop(index=unique)
 
-    top = scores.sort_values(ascending=False).head(top_n)
+    # Uma pontuação zero não traz evidência de que o cliente queira o produto.
+    candidates = scores[scores > 0].sort_index()
+    top = candidates.sort_values(ascending=False, kind="stable").head(top_n)
     return [{"product_id": pid, "score": round(float(s), 4)} for pid, s in top.items()]
