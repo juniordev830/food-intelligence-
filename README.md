@@ -61,6 +61,10 @@ uvicorn food_intelligence.api:app --reload
 
 A documentação interativa fica em `http://127.0.0.1:8000/docs`. Os endpoints de predição dependem dos artefatos de modelo treinados; se estiverem ausentes, a API responde HTTP 503 e orienta executar `python -m food_intelligence.train`. O servidor local não publica a API na internet automaticamente.
 
+Em `POST /recommendations`, `top_n` é um limite, não uma quantidade garantida.
+A API não inclui produtos sem similaridade positiva; se nenhum for elegível,
+retorna `{"recommendations": []}`. Empates na pontuação usam a ordem dos IDs.
+
 Confirme o módulo de importação e a configuração do projeto caso execute a API a partir de outro diretório.
 
 Para instruções detalhadas, exemplos de chamadas e fluxo de treino, consulte o [Guia de Uso](docs/GUIA_DE_USO.md) e a [decisão de arquitetura](docs/adr/0001-stack-treino-e-api.md).
