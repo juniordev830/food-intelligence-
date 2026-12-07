@@ -159,3 +159,24 @@ def test_recomendacoes_nao_completam_lista_sem_evidencia_e_desempatam_por_id(tmp
         )
     assert resposta.status_code == 200
     assert resposta.json() == {"recommendations": esperado}
+
+
+def test_recommendations_reload_when_artifact_is_replaced_with_same_mtime_and_size(tmp_path):
+    ids = ["A", "B"]
+    artifact = tmp_path / "recommender.joblib"
+    candidate = tmp_path / "candidate.joblib"
+    for path, score in ((artifact, 0.25), (candidate, 0.75)):
+        joblib.dump(pd.DataFrame([[1, score], [score, 1]], index=ids, columns=ids), path)
+    request = {"purchased_product_ids": ["A"]}
+    with TestClient(create_app(tmp_path)) as client:
+        response = client.post("/recommendations", json=request)
+        assert response.status_code == 200
+        assert response.json()["recommendations"] == [{"product_id": "B", "score": 0.25}]
+        previous = artifact.stat()
+        os.utime(candidate, ns=(previous.st_atime_ns, previous.st_mtime_ns))
+        candidate.replace(artifact)
+        current = artifact.stat()
+        assert (current.st_mtime_ns, current.st_size) == (previous.st_mtime_ns, previous.st_size)
+        response = client.post("/recommendations", json=request)
+        assert response.status_code == 200
+        assert response.json()["recommendations"] == [{"product_id": "B", "score": 0.75}]
