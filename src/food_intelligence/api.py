@@ -119,11 +119,15 @@ class ModelStore:
 
 
 def _load_or_503(store: ModelStore, name: str) -> Any:
-    """Se o modelo não existe, responde 503 (serviço indisponível) com instrução clara."""
+    """Traduz falhas de acesso ao artefato em indisponibilidade HTTP."""
     try:
         return store.get(name)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=TRAIN_HINT) from exc
+    except OSError as exc:
+        raise HTTPException(
+            status_code=503, detail="Modelo temporariamente indisponível para leitura."
+        ) from exc
 
 
 # ---------- Fábrica da aplicação ----------
