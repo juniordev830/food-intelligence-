@@ -125,6 +125,23 @@ def test_sem_modelos_treinados_a_api_responde_503(tmp_path):
 
 
 
+def test_elasticidade_responde_503_e_recupera_apos_falha_de_leitura(tmp_path, monkeypatch):
+    artifact = tmp_path / "elasticity.joblib"
+    joblib.dump(pd.DataFrame({"elasticity": [-1.5]}, index=["P000"]), artifact)
+    client = TestClient(create_app(tmp_path))
+    payload = {"product_id": "P000", "current_price": 10, "new_price": 11, "current_quantity": 100}
+
+    def unreadable(path):
+        raise PermissionError("erro de leitura: " + str(path))
+
+    with monkeypatch.context() as patch:
+        patch.setattr(joblib, "load", unreadable)
+        response = client.post("/elasticity/simulate", json=payload)
+    assert response.status_code == 503
+    assert response.json() == {"detail": "Modelo temporariamente indisponível para leitura."}
+    assert client.post("/elasticity/simulate", json=payload).status_code == 200
+
+
 def test_model_store_reloads_artifact_when_file_changes(tmp_path):
     artifact = tmp_path / "sample.joblib"
     joblib.dump({"version": 1}, artifact)
