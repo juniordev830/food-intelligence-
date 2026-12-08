@@ -33,7 +33,11 @@ def build_customer_features(
     """Calcula as features de cada cliente que comprou na janela de observação.
 
     Retorna um DataFrame indexado por `customer_id`, com as colunas de FEATURE_COLUMNS.
+    O catálogo deve ter um único registro por `product_id`; repetições geram ValueError.
     """
+    if products["product_id"].duplicated().any():
+        raise ValueError("products must have unique product_id values")
+
     ref = pd.Timestamp(reference_date)
     window_start = ref - pd.Timedelta(days=observation_days)
 
