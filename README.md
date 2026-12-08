@@ -81,6 +81,12 @@ Para instruções detalhadas, exemplos de chamadas e fluxo de treino, consulte o
 - `src/food_intelligence/train.py`: fluxo de treinamento.
 - `tests/` e arquivos `test_*.py` na raiz: testes automatizados.
 
+O treino usa JSON padrão no terminal e em `metrics.json`. Quando nenhum
+produto tem elasticidade estimável, a média é `null`; isso não significa
+zero. O treino valida as métricas antes de publicar arquivos, mas a
+substituição atômica é por arquivo, não pelo conjunto todo.
+Veja os [critérios](docs/specs/metricas-json-estritas.md).
+
 ## Reprodutibilidade e qualidade
 
 - Prefira sementes aleatórias configuráveis para geração de dados.
