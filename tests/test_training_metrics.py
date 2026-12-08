@@ -1,0 +1,101 @@
+import json
+import math
+import sys
+
+import pandas as pd
+import pytest
+
+from food_intelligence import train
+
+
+ARTIFACT_NAMES = ("churn_model.joblib", "recommender.joblib", "elasticity.joblib", "metrics.json")
+
+
+def fixture_tables(vary_prices):
+    ref = train.reference_date()
+    customers = [f"FICTICIO-{i}" for i in range(16)]
+    rows = []
+    for i, customer in enumerate(customers):
+        price = 10 + i % 4 if vary_prices else 10
+        rows.append((f"PASSADO-{i}", customer, "AMOSTRA", ref - pd.Timedelta(days=2),
+                     100 // price, price))
+        if i % 2 == 0:
+            rows.append((f"FUTURO-{i}", customer, "AMOSTRA", ref,
+                         100 // price, price))
+    return {
+        "products": pd.DataFrame({"product_id": ["AMOSTRA"], "category": ["Teste"]}),
+        "customers": pd.DataFrame({"customer_id": customers, "signup_date": ref}),
+        "orders": pd.DataFrame(rows, columns=[
+            "order_id", "customer_id", "product_id", "order_date", "quantity", "unit_price",
+        ]),
+    }
+
+
+def load_strict_json(value):
+    def reject(constant):
+        raise ValueError(f"Constante não é JSON: {constant}")
+
+    return json.loads(value, parse_constant=reject)
+
+
+@pytest.mark.parametrize("vary_prices", [False, True])
+def test_training_entrypoint_publishes_strict_metrics(tmp_path, monkeypatch, capsys, vary_prices):
+    data_dir = tmp_path / "data"
+    artifacts_dir = tmp_path / "artifacts"
+    pipeline = train.run_pipeline
+
+    # Point the real command at fixture-only directories and the fixed synthetic generator.
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(vary_prices))
+    monkeypatch.setattr(train, "run_pipeline", lambda **kwargs: pipeline(
+        data_dir=data_dir, artifacts_dir=artifacts_dir, **kwargs,
+    ))
+    monkeypatch.setattr(sys, "argv", ["food_intelligence.train", "--customers", "16", "--seed", "7"])
+
+    train.main()
+
+    file_metrics = load_strict_json((artifacts_dir / "metrics.json").read_text(encoding="utf-8"))
+    cli_metrics = load_strict_json(capsys.readouterr().out.rsplit("Métricas:\n", 1)[1])
+    assert cli_metrics == file_metrics
+    if vary_prices:
+        assert math.isfinite(file_metrics["elasticity_mean"])
+    else:
+        assert file_metrics["elasticity_mean"] is None
+    assert math.isfinite(file_metrics["churn"]["roc_auc"])
+    assert set(path.name for path in artifacts_dir.iterdir()) == set(ARTIFACT_NAMES)
+
+
+def test_invalid_churn_metrics_preserve_previous_artifacts(tmp_path, monkeypatch):
+    data_dir = tmp_path / "data"
+    artifacts_dir = tmp_path / "artifacts"
+    artifacts_dir.mkdir()
+    for name in ARTIFACT_NAMES:
+        (artifacts_dir / name).write_bytes(b"amostra anterior")
+
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(True))
+    monkeypatch.setattr(train, "train_churn_model", lambda *_: (None, {"roc_auc": float("nan")}))
+    with pytest.raises(ValueError):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=data_dir, artifacts_dir=artifacts_dir)
+    assert {p.name: p.read_bytes() for p in artifacts_dir.iterdir()} == {
+        name: b"amostra anterior" for name in ARTIFACT_NAMES
+    }
+
+
+def test_failed_metrics_replacement_keeps_previous_report(tmp_path, monkeypatch):
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    metrics = artifacts / "metrics.json"
+    metrics.write_bytes(b'{"older": true}')
+    replace = train.os.replace
+
+    def fail_metrics_only(source, target):
+        if target == metrics:
+            raise OSError("falha de publicação fictícia")
+        return replace(source, target)
+
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(False))
+    monkeypatch.setattr(train.os, "replace", fail_metrics_only)
+    with pytest.raises(OSError, match="falha de publicação fictícia"):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data",
+                           artifacts_dir=artifacts)
+    assert metrics.read_bytes() == b'{"older": true}'
+    assert {p.name for p in artifacts.iterdir()} == set(ARTIFACT_NAMES)

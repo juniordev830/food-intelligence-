@@ -14,6 +14,7 @@ Ao final, a pasta `artifacts/` terá:
 from __future__ import annotations
 
 import argparse
+from collections.abc import Callable
 import json
 import os
 import tempfile
@@ -30,16 +31,24 @@ from food_intelligence.features import build_churn_labels, build_customer_featur
 from food_intelligence.recommender import build_similarity
 
 
-def atomic_dump(value, path: Path) -> None:
-    """Publish a complete artifact: readers see the old or new file, never a partial write."""
-    fd, temporary = tempfile.mkstemp(dir=path.parent, suffix=".joblib")
+def _atomic_publish(path: Path, write: Callable[[Path], object]) -> None:
+    fd, filename = tempfile.mkstemp(dir=path.parent, suffix=path.suffix)
     os.close(fd)
+    temporary = Path(filename)
     try:
-        joblib.dump(value, temporary)
+        write(temporary)
         os.replace(temporary, path)
     finally:
-        if os.path.exists(temporary):
-            os.unlink(temporary)
+        temporary.unlink(missing_ok=True)
+
+
+def atomic_dump(value, path: Path) -> None:
+    """Publish a complete artifact: readers see the old or new file, never a partial write."""
+    _atomic_publish(path, lambda temporary: joblib.dump(value, temporary))
+
+
+def _metrics_json(metrics: dict) -> str:
+    return json.dumps(metrics, indent=2, ensure_ascii=False, allow_nan=False)
 
 
 def reference_date() -> pd.Timestamp:
@@ -83,21 +92,25 @@ def run_pipeline(
     print("[5/5] Estimando elasticidade-preço...")
     elasticities = estimate_elasticities(orders)
 
+    metrics = {
+        "churn": churn_metrics,
+        "reference_date": str(ref.date()),
+        "n_orders": int(len(orders)),
+        "n_products": int(len(products)),
+        "elasticity_mean": None if elasticities.empty else round(float(elasticities["elasticity"].mean()), 4),
+    }
+    # Validate all metrics before replacing any artifacts from a previous run.
+    encoded_metrics = _metrics_json(metrics)
+
     # 5) Salva artefatos para a API carregar depois
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     atomic_dump(churn_model, artifacts_dir / "churn_model.joblib")
     atomic_dump(similarity, artifacts_dir / "recommender.joblib")
     atomic_dump(elasticities, artifacts_dir / "elasticity.joblib")
 
-    metrics = {
-        "churn": churn_metrics,
-        "reference_date": str(ref.date()),
-        "n_orders": int(len(orders)),
-        "n_products": int(len(products)),
-        "elasticity_mean": round(float(elasticities["elasticity"].mean()), 4),
-    }
-    (artifacts_dir / "metrics.json").write_text(
-        json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8"
+    _atomic_publish(
+        artifacts_dir / "metrics.json",
+        lambda temporary: temporary.write_text(encoded_metrics, encoding="utf-8"),
     )
     return metrics
 
@@ -110,7 +123,7 @@ def main() -> None:
 
     metrics = run_pipeline(n_customers=args.customers, seed=args.seed)
     print("\nTreino concluído! Métricas:")
-    print(json.dumps(metrics, indent=2, ensure_ascii=False))
+    print(_metrics_json(metrics))
 
 
 if __name__ == "__main__":
