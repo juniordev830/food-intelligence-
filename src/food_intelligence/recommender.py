@@ -12,6 +12,8 @@ Passos:
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 import pandas as pd
 from sklearn.metrics.pairwise import cosine_similarity
 
@@ -31,11 +33,18 @@ def build_similarity(orders: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(sim, index=matrix.columns, columns=matrix.columns)
 
 
-def recommend(similarity: pd.DataFrame, purchased: list[str], top_n: int = 5) -> list[dict]:
+def recommend(
+    similarity: pd.DataFrame,
+    purchased: list[str],
+    top_n: int = 5,
+    *,
+    excluded_product_ids: Sequence[str] = (),
+) -> list[dict]:
     """Sugere até `top_n` produtos ainda não comprados pelo cliente.
 
     Só inclui candidatos com similaridade positiva; empates usam o ID do produto.
-    Lança ValueError se algum produto informado não existir no catálogo.
+    Exclusões se aplicam apenas aos candidatos; IDs excluídos ausentes não alteram a lista.
+    Lança ValueError se algum produto comprado não existir no catálogo.
     """
     unique = list(dict.fromkeys(purchased))  # remove duplicados mantendo a ordem
     unknown = [p for p in unique if p not in similarity.index]
@@ -44,8 +53,8 @@ def recommend(similarity: pd.DataFrame, purchased: list[str], top_n: int = 5) ->
 
     # Pontuação de cada candidato = soma da similaridade com os produtos já comprados
     scores = similarity[unique].sum(axis=1)
-    # Não faz sentido recomendar o que o cliente já compra
-    scores = scores.drop(index=unique)
+    # Retira produtos comprados ou excluídos pelo solicitante antes de aplicar o limite.
+    scores = scores.drop(index=[*unique, *excluded_product_ids], errors="ignore")
 
     # Uma pontuação zero não traz evidência de que o cliente queira o produto.
     candidates = scores[scores > 0].sort_index()
