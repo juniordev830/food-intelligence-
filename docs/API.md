@@ -42,10 +42,16 @@ A resposta contém `churn_probability` entre 0 e 1, `risk_level` (`baixo`, `méd
 ```bash
 curl -sS http://127.0.0.1:8000/recommendations \
   -H 'Content-Type: application/json' \
-  -d '{"purchased_product_ids":["P000"],"top_n":3}'
+  -d '{"purchased_product_ids":["P000"],"excluded_product_ids":["P001"],"top_n":3}'
 ```
 
-O formato da resposta é `{"recommendations":[{"product_id":"...","score":0.0}]}`. A API pode retornar uma lista vazia quando não há candidatos com similaridade positiva; `top_n` é um limite, não uma quantidade garantida. Produtos desconhecidos retornam `404`.
+O formato da resposta é `{"recommendations":[{"product_id":"...","score":0.0}]}`. A API pode retornar uma lista vazia quando não há candidatos com similaridade positiva; `top_n` é um limite, não uma quantidade garantida. IDs de compras desconhecidos retornam `404`.
+
+Envie a lista opcional `excluded_product_ids` para omitir certos produtos,
+por exemplo os temporariamente indisponíveis, sem alterar o modelo. O filtro
+vale só para a consulta e é aplicado antes do limite `top_n`. Aceita até 500
+IDs com as mesmas regras de texto; IDs de exclusão que não constam no catálogo
+são ignorados.
 
 ## Simulação de elasticidade
 

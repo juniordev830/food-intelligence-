@@ -63,9 +63,15 @@ class RecommendationRequest(BaseModel):
     purchased_product_ids: list[str] = Field(min_length=1, max_length=500, description="Produtos que o cliente já comprou (máximo de 500 itens)")
     top_n: int = Field(default=5, ge=1, le=20)
 
-    @field_validator("purchased_product_ids")
+    excluded_product_ids: list[str] = Field(
+        default_factory=list,
+        max_length=500,
+        description="Produtos a omitir desta recomendação, por exemplo, por falta de estoque",
+    )
+
+    @field_validator("purchased_product_ids", "excluded_product_ids")
     @classmethod
-    def normalize_purchased_product_ids(cls, values: list[str]) -> list[str]:
+    def normalize_product_ids(cls, values: list[str]) -> list[str]:
         normalized = [value.strip() for value in values]
         if any(not value for value in normalized):
             raise ValueError("IDs de produto não podem ser vazios")
@@ -194,7 +200,10 @@ def create_app(artifacts_dir: Path = config.ARTIFACTS_DIR) -> FastAPI:
         """Produtos parecidos com os que o cliente já compra."""
         similarity = _load_or_503(store, "recommender")
         try:
-            items = recommend(similarity, body.purchased_product_ids, body.top_n)
+            items = recommend(
+                similarity, body.purchased_product_ids, body.top_n,
+                excluded_product_ids=body.excluded_product_ids,
+            )
         except ValueError as exc:  # produto que não existe no catálogo
             raise HTTPException(status_code=404, detail=str(exc)) from exc
         return RecommendationResponse(recommendations=items)
