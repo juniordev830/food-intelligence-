@@ -11,6 +11,7 @@ Por isso, você NÃO precisa reiniciar o servidor depois de treinar de novo.
 
 from __future__ import annotations
 
+import pickle
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,17 @@ from food_intelligence.features import FEATURE_COLUMNS
 from food_intelligence.recommender import recommend
 
 TRAIN_HINT = "Modelo ainda não treinado. Rode: python -m food_intelligence.train"
+ARTIFACT_LOAD_ERRORS = (
+    OSError,
+    EOFError,
+    pickle.UnpicklingError,
+    ValueError,
+    ImportError,
+    AttributeError,
+    IndexError,
+    KeyError,
+    TypeError,
+)
 
 
 # ---------- Schemas: definem e validam o formato de entrada e saída ----------
@@ -124,7 +136,7 @@ def _load_or_503(store: ModelStore, name: str) -> Any:
         return store.get(name)
     except FileNotFoundError as exc:
         raise HTTPException(status_code=503, detail=TRAIN_HINT) from exc
-    except OSError as exc:
+    except ARTIFACT_LOAD_ERRORS as exc:
         raise HTTPException(
             status_code=503, detail="Modelo temporariamente indisponível para leitura."
         ) from exc
@@ -148,12 +160,16 @@ def create_app(artifacts_dir: Path = config.ARTIFACTS_DIR) -> FastAPI:
 
     @app.get("/ready")
     def ready() -> dict[str, Any]:
-        """Indica se os artefatos necessários para cada predição estão disponíveis."""
+        """Indica se cada artefato pode ser carregado para servir predições."""
         model_names = ("churn_model", "recommender", "elasticity")
-        models = {
-            name: (artifacts_dir / f"{name}.joblib").is_file()
-            for name in model_names
-        }
+        models = {}
+        for name in model_names:
+            try:
+                store.get(name)
+            except (FileNotFoundError, *ARTIFACT_LOAD_ERRORS):
+                models[name] = False
+            else:
+                models[name] = True
         return {
             "status": "ready" if all(models.values()) else "degraded",
             "models": models,

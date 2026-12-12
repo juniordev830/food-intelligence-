@@ -21,7 +21,7 @@ A documentação interativa do FastAPI fica em <http://127.0.0.1:8000/docs>.
 {"status":"ok"}
 ```
 
-`GET /ready` informa se os três arquivos de artefato existem. O estado pode ser `ready` ou `degraded`; quando faltam artefatos, `training_hint` indica como treinar os modelos. Esta verificação não executa uma previsão.
+`GET /ready` tenta carregar os três artefatos necessários para as previsões. O estado é `ready` somente quando todos podem ser lidos; arquivos ausentes ou inválidos resultam em `degraded`, e `training_hint` indica como treinar os modelos. O carregamento prepara o cache que será usado pelas próximas previsões.
 
 ## Previsão de churn
 

@@ -30,6 +30,32 @@ def test_health(client):
     assert response.json() == {"status": "ok"}
 
 
+def test_ready_requires_all_model_artifacts_to_load(client):
+    response = client.get("/ready")
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "status": "ready",
+        "models": {"churn_model": True, "recommender": True, "elasticity": True},
+        "training_hint": None,
+    }
+
+
+def test_ready_reports_missing_or_invalid_artifacts(tmp_path):
+    (tmp_path / "churn_model.joblib").write_bytes(b"")
+    response = TestClient(create_app(tmp_path)).get("/ready")
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["status"] == "degraded"
+    assert body["models"] == {
+        "churn_model": False,
+        "recommender": False,
+        "elasticity": False,
+    }
+    assert "food_intelligence.train" in body["training_hint"]
+
+
 def test_churn_retorna_probabilidade_e_risco(client):
     response = client.post("/churn/predict", json=CHURN_PAYLOAD)
     body = response.json()
