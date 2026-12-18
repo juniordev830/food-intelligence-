@@ -6,6 +6,35 @@ Plataforma experimental de Machine Learning para analisar dados sintéticos de u
 
 > **Aviso:** os dados são sintéticos e os modelos são demonstrativos. Resultados não devem ser usados para decisões comerciais reais sem validação, avaliação e revisão de domínio.
 
+## Mapa da arquitetura
+
+<!-- mapa-arquitetura: referencia-2026-12-17 -->
+
+O [pipeline de treino](src/food_intelligence/train.py) usa dados sintéticos para preparar artefatos. A [API FastAPI](src/food_intelligence/api.py) os carrega para responder às solicitações, sem treinar modelos a cada chamada.
+
+```mermaid
+flowchart TD
+  subgraph MAPA["Fluxo do projeto"]
+    A("Dados sintéticos<br/>data_generator.py")
+    B("Atributos e rótulos<br/>features.py")
+    C("Pipeline de treino<br/>train.py")
+    D("Churn, recomendação e elasticidade<br/>módulos de domínio")
+    E("Modelos e tabelas treinados<br/>artefatos locais")
+    F("ModelStore e endpoints FastAPI<br/>api.py")
+    A -->|"fornece tabelas a"| B
+    A -->|"fornece dados ao"| C
+    B -->|"prepara entradas para"| C
+    C -->|"chama os"| D
+    C -->|"salva"| E
+    F -->|"carrega"| E
+  end
+  classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
+  classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
+  class A,B,C,D,E card
+  class F output
+  style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
+```
+
 ## Objetivos
 
 - Gerar um conjunto de dados sintéticos reproduzível para experimentos.
