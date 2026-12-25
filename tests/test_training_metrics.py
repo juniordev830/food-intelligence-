@@ -99,3 +99,51 @@ def test_failed_metrics_replacement_keeps_previous_report(tmp_path, monkeypatch)
                            artifacts_dir=artifacts)
     assert metrics.read_bytes() == b'{"older": true}'
     assert {p.name for p in artifacts.iterdir()} == set(ARTIFACT_NAMES)
+
+
+@pytest.mark.parametrize("failure_at", [1, 2, 3])
+def test_serialization_failure_preserves_previous_artifacts(tmp_path, monkeypatch, failure_at):
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    previous = {name: ("versão anterior " + name).encode() for name in ARTIFACT_NAMES}
+    for name, content in previous.items():
+        (artifacts / name).write_bytes(content)
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(True))
+    original_dump = train.joblib.dump
+    calls = 0
+
+    def fail_dump(value, path):
+        nonlocal calls
+        calls += 1
+        if calls == failure_at:
+            path.write_bytes(b"serializacao parcial")
+            raise OSError("falha ficticia no modelo")
+        return original_dump(value, path)
+
+    monkeypatch.setattr(train.joblib, "dump", fail_dump)
+    with pytest.raises(OSError, match="falha ficticia"):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data",
+                           artifacts_dir=artifacts)
+    assert calls == failure_at
+    assert {p.name: p.read_bytes() for p in artifacts.iterdir()} == previous
+
+def test_metrics_write_failure_keeps_all_previous_artifacts(tmp_path, monkeypatch):
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    previous = {name: ("versão anterior " + name).encode() for name in ARTIFACT_NAMES}
+    for name, content in previous.items():
+        (artifacts / name).write_bytes(content)
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(True))
+    write_text = train.Path.write_text
+
+    def fail_metrics(path, data, **kwargs):
+        if path.suffix == ".json":
+            path.write_bytes(b"relatorio parcial")
+            raise OSError("falha ficticia no relatorio")
+        return write_text(path, data, **kwargs)
+
+    monkeypatch.setattr(train.Path, "write_text", fail_metrics)
+    with pytest.raises(OSError, match="falha ficticia no relatorio"):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data",
+                           artifacts_dir=artifacts)
+    assert {p.name: p.read_bytes() for p in artifacts.iterdir()} == previous

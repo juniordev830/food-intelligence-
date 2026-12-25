@@ -19,18 +19,20 @@ flowchart TD
     B("Atributos e rótulos<br/>features.py")
     C("Pipeline de treino<br/>train.py")
     D("Churn, recomendação e elasticidade<br/>módulos de domínio")
+    S("Preparação temporária<br/>train.py")
     E("Modelos e tabelas treinados<br/>artefatos locais")
     F("ModelStore e endpoints FastAPI<br/>api.py")
     A -->|"fornece tabelas a"| B
     A -->|"fornece dados ao"| C
     B -->|"prepara entradas para"| C
     C -->|"chama os"| D
-    C -->|"salva"| E
+    C -->|"serializa a geração completa"| S
+    S -->|"publica por arquivo"| E
     F -->|"carrega"| E
   end
   classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
   classDef output fill:#e6f4ea,stroke:#82a993,color:#20362b
-  class A,B,C,D,E card
+  class A,B,C,D,S,E card
   class F output
   style MAPA fill:#e4e8fb,stroke:#9b8cba,color:#232642
 ```
@@ -118,8 +120,15 @@ Para instruções detalhadas, exemplos de chamadas e fluxo de treino, consulte o
 
 O treino usa JSON padrão no terminal e em `metrics.json`. Quando nenhum
 produto tem elasticidade estimável, a média é `null`; isso não significa
-zero. O treino valida as métricas antes de publicar arquivos, mas a
-substituição atômica é por arquivo, não pelo conjunto todo.
+zero. O treino valida as métricas e prepara os três modelos e o relatório
+em uma pasta temporária antes de substituir qualquer artefato anterior.
+Falhas de serialização ou gravação nessa preparação preservam a geração
+anterior e limpam o temporário. A publicação continua atômica por arquivo,
+não pelo conjunto todo: uma falha durante a substituição final pode deixar
+gerações diferentes. Execute um treino por vez, pare a API antes de
+atualizar os modelos e, em caso de falha nessa etapa, execute o treino
+completo novamente antes de retomar a API. Os CSVs sintéticos são
+regenerados separadamente; não use a pasta de dados como backup.
 Veja os [critérios](docs/specs/metricas-json-estritas.md).
 
 ## Reprodutibilidade e qualidade
