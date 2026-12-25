@@ -94,6 +94,12 @@ Em `POST /recommendations`, `top_n` é um limite, não uma quantidade garantida.
 A API não inclui produtos sem similaridade positiva; se nenhum for elegível,
 retorna `{"recommendations": []}`. Empates na pontuação usam a ordem dos IDs.
 
+Em `POST /churn/predict`, a probabilidade não é arredondada antes de ser
+exposta: as faixas de risco e o indicador de churn permanecem coerentes
+com os limiares. Erros de validação HTTP 422 não refletem os valores
+rejeitados. Carregue somente artefatos Joblib gerados localmente e confiáveis:
+a desserialização de arquivos de terceiros pode executar código.
+
 Confirme o módulo de importação e a configuração do projeto caso execute a API a partir de outro diretório.
 
 Para instruções detalhadas, exemplos de chamadas e fluxo de treino, consulte o [Guia de Uso](docs/GUIA_DE_USO.md) e a [decisão de arquitetura](docs/adr/0001-stack-treino-e-api.md).

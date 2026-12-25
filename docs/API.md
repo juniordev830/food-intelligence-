@@ -33,7 +33,7 @@ curl -sS http://127.0.0.1:8000/churn/predict \
   -d '{"recency_days":10,"frequency_90d":4,"monetary_90d":1500,"avg_order_value":375,"n_categories":3,"tenure_days":400}'
 ```
 
-A resposta contém `churn_probability` entre 0 e 1, `risk_level` (`baixo`, `médio` ou `alto`) e `will_churn` (limiar de 0,5). Os valores dependem do modelo treinado.
+A resposta contém `churn_probability` entre 0 e 1, `risk_level` (`baixo`, `médio` ou `alto`) e `will_churn` (limiar de 0,5). Os valores dependem do modelo treinado. A probabilidade mantém a precisão retornada pelo modelo para que os limiares de 0,3, 0,5 e 0,6 sejam coerentes com a classificação; arredonde apenas para apresentação.
 
 ## Recomendações
 
@@ -67,7 +67,7 @@ A resposta contém `product_id`, `elasticity`, `classification` (`elástica` ou 
 
 ## Códigos de erro comuns
 
-- `422`: corpo inválido, campo ausente ou valor fora das restrições do endpoint.
+- `422`: corpo inválido, campo ausente ou valor fora das restrições do endpoint. Quando a validação do corpo falha, a lista `detail` contém localização, tipo e mensagem do erro (sem refletir o valor rejeitado). NaN, infinito e expoentes que excedem a representação numérica também são rejeitados.
 - `404`: produto desconhecido ou sem elasticidade estimada.
 - `503`: artefato de modelo ausente ou indisponível; treine os modelos e tente novamente.
 
