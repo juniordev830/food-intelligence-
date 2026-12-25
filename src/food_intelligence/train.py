@@ -102,16 +102,25 @@ def run_pipeline(
     # Validate all metrics before replacing any artifacts from a previous run.
     encoded_metrics = _metrics_json(metrics)
 
-    # 5) Salva artefatos para a API carregar depois
+    # Serialize the entire generation before touching any previously published
+    # file. This protects the old generation from a failed dump or disk write.
+    # Publication below is still atomic per file, not a multi-file transaction.
     artifacts_dir.mkdir(parents=True, exist_ok=True)
-    atomic_dump(churn_model, artifacts_dir / "churn_model.joblib")
-    atomic_dump(similarity, artifacts_dir / "recommender.joblib")
-    atomic_dump(elasticities, artifacts_dir / "elasticity.joblib")
-
-    _atomic_publish(
-        artifacts_dir / "metrics.json",
-        lambda temporary: temporary.write_text(encoded_metrics, encoding="utf-8"),
-    )
+    with tempfile.TemporaryDirectory(dir=artifacts_dir, prefix=".training-") as directory:
+        staging = Path(directory)
+        models = {
+            "churn_model.joblib": churn_model,
+            "recommender.joblib": similarity,
+            "elasticity.joblib": elasticities,
+        }
+        for name, value in models.items():
+            atomic_dump(value, staging / name)
+        _atomic_publish(
+            staging / "metrics.json",
+            lambda temporary: temporary.write_text(encoded_metrics, encoding="utf-8"),
+        )
+        for name in (*models, "metrics.json"):
+            os.replace(staging / name, artifacts_dir / name)
     return metrics
 
 

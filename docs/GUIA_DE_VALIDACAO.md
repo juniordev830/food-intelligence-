@@ -18,6 +18,13 @@ Use dados fictícios e registre no PR o comando, ambiente e resultado observado.
 
 Validar separação treino/teste, dados ausentes, vazamento de atributos, entradas adversariais da API e métricas por corte temporal.
 
+Os cenários em `tests/test_training_metrics.py` exercitam falhas em cada
+serialização de modelo e na escrita de métricas, usando arquivos anteriores
+fictícios, e conferem sua preservação byte a byte e a limpeza dos temporários.
+Execute `python -m pytest -q tests/test_training_metrics.py`. A proteção
+vale antes da publicação final; uma falha na substituição de vários arquivos
+ainda exige repetir o treino completo com a API parada.
+
 ## Limitações e próximo incremento
 
 Modelos e dados são demonstrativos. Próximo incremento: registrar seed, esquema de features, métricas e versionamento de artefatos antes de interpretar previsões.
