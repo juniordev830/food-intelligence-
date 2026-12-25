@@ -17,7 +17,9 @@ from typing import Any
 
 import joblib
 import pandas as pd
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from food_intelligence import config
@@ -159,6 +161,19 @@ def create_app(artifacts_dir: Path = config.ARTIFACTS_DIR) -> FastAPI:
     )
     store = ModelStore(artifacts_dir)
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # FastAPI's default response includes raw inputs, which may contain
+        # non-finite numbers or private values. Serializing NaN/Inf fails.
+        # Keep only diagnostic fields that identify the validation failure.
+        return JSONResponse(
+            status_code=422,
+            content={"detail": [
+                {"loc": list(error["loc"]), "type": error["type"], "msg": error["msg"]}
+                for error in exc.errors()
+            ]},
+        )
+
     @app.get("/health")
     def health() -> dict[str, str]:
         """Verifica se a API está no ar."""
@@ -190,7 +205,7 @@ def create_app(artifacts_dir: Path = config.ARTIFACTS_DIR) -> FastAPI:
         row = pd.DataFrame([body.model_dump()])[FEATURE_COLUMNS]
         probability = float(predict_churn_proba(model, row)[0])
         return ChurnResponse(
-            churn_probability=round(probability, 4),
+            churn_probability=probability,
             risk_level=risk_level(probability),
             will_churn=probability >= 0.5,
         )
