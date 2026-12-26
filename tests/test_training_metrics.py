@@ -80,25 +80,27 @@ def test_invalid_churn_metrics_preserve_previous_artifacts(tmp_path, monkeypatch
     }
 
 
-def test_failed_metrics_replacement_keeps_previous_report(tmp_path, monkeypatch):
+@pytest.mark.parametrize("failed_name", ARTIFACT_NAMES)
+@pytest.mark.parametrize("existing", [True, False])
+def test_failed_final_replacement_restores_previous_generation(tmp_path, monkeypatch, failed_name, existing):
     artifacts = tmp_path / "artifacts"
     artifacts.mkdir()
-    metrics = artifacts / "metrics.json"
-    metrics.write_bytes(b'{"older": true}')
+    previous = {name: ("versão anterior " + name).encode() for name in ARTIFACT_NAMES} if existing else {}
+    for name, value in previous.items():
+        (artifacts / name).write_bytes(value)
     replace = train.os.replace
 
-    def fail_metrics_only(source, target):
-        if target == metrics:
+    def fail_publication(source, target):
+        if target == artifacts / failed_name:
             raise OSError("falha de publicação fictícia")
         return replace(source, target)
 
     monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(False))
-    monkeypatch.setattr(train.os, "replace", fail_metrics_only)
+    monkeypatch.setattr(train.os, "replace", fail_publication)
     with pytest.raises(OSError, match="falha de publicação fictícia"):
         train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data",
                            artifacts_dir=artifacts)
-    assert metrics.read_bytes() == b'{"older": true}'
-    assert {p.name for p in artifacts.iterdir()} == set(ARTIFACT_NAMES)
+    assert {p.name: p.read_bytes() for p in artifacts.iterdir()} == previous
 
 
 @pytest.mark.parametrize("failure_at", [1, 2, 3])
@@ -147,3 +149,39 @@ def test_metrics_write_failure_keeps_all_previous_artifacts(tmp_path, monkeypatc
         train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data",
                            artifacts_dir=artifacts)
     assert {p.name: p.read_bytes() for p in artifacts.iterdir()} == previous
+
+def test_failed_rollback_keeps_recovery_copy(tmp_path, monkeypatch):
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    previous = {name: ("anterior " + name).encode() for name in ARTIFACT_NAMES}
+    for name, value in previous.items():
+        (artifacts / name).write_bytes(value)
+    replace = train.os.replace
+
+    def fail_publication_and_restore(source, target):
+        if target == artifacts / "metrics.json" or (
+            target == artifacts / "churn_model.joblib" and source.parent.name.startswith(".recovery-")
+        ):
+            raise OSError("falha fictícia")
+        return replace(source, target)
+
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(False))
+    monkeypatch.setattr(train.os, "replace", fail_publication_and_restore)
+    with pytest.raises(RuntimeError, match="recuperação"):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data", artifacts_dir=artifacts)
+    recovery, = artifacts.glob(".recovery-*")
+    assert (recovery / "churn_model.joblib").read_bytes() == previous["churn_model.joblib"]
+    for name in ARTIFACT_NAMES[1:]:
+        assert (artifacts / name).read_bytes() == previous[name]
+
+def test_nonregular_destination_rejected_before_publication(tmp_path, monkeypatch):
+    artifacts = tmp_path / "artifacts"
+    artifacts.mkdir()
+    original = artifacts / "churn_model.joblib"
+    original.write_bytes(b"modelo anterior")
+    (artifacts / "metrics.json").mkdir()
+    monkeypatch.setattr(train, "generate_dataset", lambda **_: fixture_tables(False))
+    with pytest.raises(ValueError, match="arquivo regular"):
+        train.run_pipeline(n_customers=16, seed=7, data_dir=tmp_path / "data", artifacts_dir=artifacts)
+    assert original.read_bytes() == b"modelo anterior"
+    assert set(p.name for p in artifacts.iterdir()) == {"churn_model.joblib", "metrics.json"}

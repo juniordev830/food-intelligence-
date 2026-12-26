@@ -6,7 +6,8 @@ Rodar localmente (ou no Codespaces):
 Documentação interativa (Swagger): http://localhost:8000/docs
 
 Os modelos são carregados da pasta `artifacts/` na primeira vez que são usados.
-Por isso, você NÃO precisa reiniciar o servidor depois de treinar de novo.
+Pare o servidor antes de treinar de novo e reinicie após a publicação
+completa para não misturar artefatos de gerações diferentes.
 """
 
 from __future__ import annotations

@@ -109,7 +109,7 @@ curl -X POST localhost:8000/elasticity/simulate -H "Content-Type: application/js
   -d '{"product_id": "P001", "current_price": 10, "new_price": 12, "current_quantity": 100}'
 ```
 
-A API só usa os modelos treinados. Se você tentar uma chamada antes de rodar o treino, recebe `503` com a instrução para treinar. Como os modelos são carregados sob demanda, você não precisa reiniciar o servidor depois de treinar de novo.
+A API só usa os modelos treinados. Se você tentar uma chamada antes de rodar o treino, recebe `503` com a instrução para treinar. Como os modelos são carregados sob demanda e mantidos em memória, pare a API antes de treinar de novo e reinicie-a após uma publicação completa.
 
 ## Rodar fora do Codespaces
 

@@ -123,11 +123,14 @@ produto tem elasticidade estimável, a média é `null`; isso não significa
 zero. O treino valida as métricas e prepara os três modelos e o relatório
 em uma pasta temporária antes de substituir qualquer artefato anterior.
 Falhas de serialização ou gravação nessa preparação preservam a geração
-anterior e limpam o temporário. A publicação continua atômica por arquivo,
-não pelo conjunto todo: uma falha durante a substituição final pode deixar
-gerações diferentes. Execute um treino por vez, pare a API antes de
-atualizar os modelos e, em caso de falha nessa etapa, execute o treino
-completo novamente antes de retomar a API. Os CSVs sintéticos são
+anterior e limpam o temporário. Antes da publicação final, o treino copia
+os arquivos anteriores e rejeita destinos não regulares. Se uma substituição
+falhar, tenta restaurar os modelos já trocados e remover os recém-criados.
+Se a restauração falhar, preserva as cópias restantes numa pasta privada
+`.recovery-*` e sinaliza o erro. A publicação é atômica por arquivo, não pelo
+conjunto: não protege contra queda do processo nem leitores/escritores
+concorrentes. Use diretórios confiáveis, execute um treino por vez com a
+API parada e refaça o treino completo antes de retomá-la após falha. Os CSVs sintéticos são
 regenerados separadamente; não use a pasta de dados como backup.
 Veja os [critérios](docs/specs/metricas-json-estritas.md).
 

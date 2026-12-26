@@ -17,6 +17,8 @@ import argparse
 from collections.abc import Callable
 import json
 import os
+import shutil
+import stat
 import tempfile
 from pathlib import Path
 
@@ -45,6 +47,51 @@ def _atomic_publish(path: Path, write: Callable[[Path], object]) -> None:
 def atomic_dump(value, path: Path) -> None:
     """Publish a complete artifact: readers see the old or new file, never a partial write."""
     _atomic_publish(path, lambda temporary: joblib.dump(value, temporary))
+
+
+def _publish_generation(staging: Path, artifacts_dir: Path, names: tuple[str, ...]) -> None:
+    """Restore replaced files on publication failure; assumes a single writer."""
+    recovery = Path(tempfile.mkdtemp(dir=artifacts_dir, prefix=".recovery-"))
+    backups = set()
+    replaced = []
+    retain_recovery = False
+    try:
+        # Take copies before replacing any destination. Never follow a
+        # symbolic link or try to copy a special file as an artifact.
+        for name in names:
+            target = artifacts_dir / name
+            try:
+                info = target.lstat()
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(info.st_mode):
+                raise ValueError("destino do artefato deve ser arquivo regular")
+            shutil.copy2(target, recovery / name)
+            backups.add(name)
+        try:
+            for name in names:
+                os.replace(staging / name, artifacts_dir / name)
+                replaced.append(name)
+        except BaseException as failure:
+            # Best effort: even one failed restore must not prevent the
+            # remaining files from being restored.
+            for name in reversed(replaced):
+                try:
+                    if name in backups:
+                        os.replace(recovery / name, artifacts_dir / name)
+                    else:
+                        (artifacts_dir / name).unlink(missing_ok=True)
+                except OSError:
+                    retain_recovery = True
+            if retain_recovery:
+                raise RuntimeError(
+                    "Falha na recuperação dos artefatos; mantenha a API parada. "
+                    f"Cópias restantes em {recovery.name}."
+                ) from failure
+            raise
+    finally:
+        if not retain_recovery:
+            shutil.rmtree(recovery)
 
 
 def _metrics_json(metrics: dict) -> str:
@@ -104,7 +151,7 @@ def run_pipeline(
 
     # Serialize the entire generation before touching any previously published
     # file. This protects the old generation from a failed dump or disk write.
-    # Publication below is still atomic per file, not a multi-file transaction.
+    # Publication below is atomic per file, with best-effort rollback.
     artifacts_dir.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=artifacts_dir, prefix=".training-") as directory:
         staging = Path(directory)
@@ -119,8 +166,7 @@ def run_pipeline(
             staging / "metrics.json",
             lambda temporary: temporary.write_text(encoded_metrics, encoding="utf-8"),
         )
-        for name in (*models, "metrics.json"):
-            os.replace(staging / name, artifacts_dir / name)
+        _publish_generation(staging, artifacts_dir, (*models, "metrics.json"))
     return metrics
 
 
