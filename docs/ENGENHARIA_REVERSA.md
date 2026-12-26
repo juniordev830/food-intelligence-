@@ -21,7 +21,7 @@ Experimentos de churn, recomendação e elasticidade com dados sintéticos. Os m
 | [src/food_intelligence/elasticity.py](../src/food_intelligence/elasticity.py) | Implementação | `estimate_elasticities`, `simulate_price_change` |
 | [src/food_intelligence/features.py](../src/food_intelligence/features.py) | Implementação | `build_customer_features`, `build_churn_labels` |
 | [src/food_intelligence/recommender.py](../src/food_intelligence/recommender.py) | Implementação | `build_similarity`, `recommend` |
-| [src/food_intelligence/train.py](../src/food_intelligence/train.py) | Implementação | `atomic_dump`, `reference_date`, `run_pipeline`, `main` |
+| [src/food_intelligence/train.py](../src/food_intelligence/train.py) | Implementação | `atomic_dump`, `_publish_generation`, `reference_date`, `run_pipeline`, `main` |
 
 ## Configuração e referências
 
