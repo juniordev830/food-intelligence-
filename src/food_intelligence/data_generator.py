@@ -18,6 +18,7 @@ A simulação embute três padrões que os módulos de ML precisam descobrir:
 
 from __future__ import annotations
 
+import tempfile
 from numbers import Integral
 from pathlib import Path
 
@@ -25,6 +26,7 @@ import numpy as np
 import pandas as pd
 
 from food_intelligence import config
+from food_intelligence.publication import publish_generation
 
 # Preço-base (R$) por categoria. Cada produto parte daqui com uma variação.
 CATEGORY_BASE_PRICE = {
@@ -149,10 +151,16 @@ def generate_dataset(
 
 
 def save_tables(tables: dict[str, pd.DataFrame], data_dir: Path) -> None:
-    """Salva as tabelas como CSV na pasta indicada."""
+    """Prepara todos os CSVs antes de publicar; pressupõe um único escritor."""
+    expected = {"products", "customers", "orders"}
+    if set(tables) != expected:
+        raise ValueError("esperadas as três tabelas sintéticas")
     data_dir.mkdir(parents=True, exist_ok=True)
-    for name, df in tables.items():
-        df.to_csv(data_dir / f"{name}.csv", index=False, date_format="%Y-%m-%d")
+    with tempfile.TemporaryDirectory(dir=data_dir, prefix=".dataset-") as directory:
+        staging = Path(directory)
+        for name, df in tables.items():
+            df.to_csv(staging / f"{name}.csv", index=False, date_format="%Y-%m-%d")
+        publish_generation(staging, data_dir, tuple(f"{name}.csv" for name in tables))
 
 
 def load_tables(data_dir: Path) -> dict[str, pd.DataFrame]:

@@ -59,3 +59,68 @@ def test_catalogo_pequeno_gera_pedidos_reproduziveis(n_products):
 def test_quantidade_invalida_tem_mensagem_clara(name, invalid_count):
     with pytest.raises(ValueError, match=name):
         generate_dataset(**{name: invalid_count})
+
+def test_csv_serialization_failure_preserves_previous_generation(tmp_path, monkeypatch):
+    from food_intelligence.data_generator import save_tables
+
+    old = _small(seed=1)
+    save_tables(old, tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    original = pd.DataFrame.to_csv
+
+    def fail_orders(frame, path, **kwargs):
+        if path.name == "orders.csv":
+            path.write_bytes(b"partial fixture")
+            raise OSError("synthetic write failure")
+        return original(frame, path, **kwargs)
+
+    monkeypatch.setattr(pd.DataFrame, "to_csv", fail_orders)
+    with pytest.raises(OSError, match="synthetic write failure"):
+        save_tables(_small(seed=2), tmp_path)
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+def test_csv_publish_failure_restores_previous_generation(tmp_path, monkeypatch):
+    import os
+    from food_intelligence.data_generator import save_tables
+
+    save_tables(_small(seed=1), tmp_path)
+    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
+    original = os.replace
+
+    def fail_orders(source, target):
+        if target == tmp_path / "orders.csv":
+            raise OSError("synthetic publication failure")
+        return original(source, target)
+
+    monkeypatch.setattr(os, "replace", fail_orders)
+    with pytest.raises(OSError, match="synthetic publication failure"):
+        save_tables(_small(seed=2), tmp_path)
+    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
+
+
+def test_csv_symlink_destination_refused_before_publication(tmp_path):
+    from food_intelligence.data_generator import save_tables
+
+    target = tmp_path / "outside.csv"
+    target.write_bytes(b"preserve fixture")
+    data = tmp_path / "data"
+    data.mkdir()
+    (data / "orders.csv").symlink_to(target)
+    with pytest.raises(ValueError, match="arquivo regular"):
+        save_tables(_small(seed=2), data)
+    assert target.read_bytes() == b"preserve fixture"
+    assert (data / "orders.csv").is_symlink()
+    assert list(data.iterdir()) == [data / "orders.csv"]
+
+
+def test_csv_generation_rejects_unknown_names_before_writing(tmp_path):
+    from food_intelligence.data_generator import save_tables
+
+    target = tmp_path / "data"
+    tables = _small(seed=1)
+    tables["../outside"] = tables["products"]
+    with pytest.raises(ValueError, match="três tabelas"):
+        save_tables(tables, target)
+    assert not target.exists()
+    assert not (tmp_path / "outside.csv").exists()
