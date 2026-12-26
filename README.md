@@ -19,15 +19,16 @@ flowchart TD
     B("Atributos e rótulos<br/>features.py")
     C("Pipeline de treino<br/>train.py")
     D("Churn, recomendação e elasticidade<br/>módulos de domínio")
-    S("Preparação temporária<br/>train.py")
+    S("Preparação temporária e recuperação<br/>publication.py")
     E("Modelos e tabelas treinados<br/>artefatos locais")
     F("ModelStore e endpoints FastAPI<br/>api.py")
+    A -->|"prepara CSVs e publica via"| S
     A -->|"fornece tabelas a"| B
     A -->|"fornece dados ao"| C
     B -->|"prepara entradas para"| C
     C -->|"chama os"| D
     C -->|"serializa a geração completa"| S
-    S -->|"publica por arquivo"| E
+    S -->|"publica modelos por arquivo"| E
     F -->|"carrega"| E
   end
   classDef card fill:#f1f3ff,stroke:#8b80ad,color:#222440
@@ -130,8 +131,10 @@ Se a restauração falhar, preserva as cópias restantes numa pasta privada
 `.recovery-*` e sinaliza o erro. A publicação é atômica por arquivo, não pelo
 conjunto: não protege contra queda do processo nem leitores/escritores
 concorrentes. Use diretórios confiáveis, execute um treino por vez com a
-API parada e refaça o treino completo antes de retomá-la após falha. Os CSVs sintéticos são
-regenerados separadamente; não use a pasta de dados como backup.
+API parada e refaça o treino completo antes de retomá-la após falha. Os três CSVs sintéticos também são preparados integralmente antes da publicação,
+com a mesma recuperação de falhas por arquivo e recusa de destinos não regulares.
+Os CSVs são publicados separadamente dos modelos: falhas posteriores de treino
+podem deixar CSVs novos com artefatos antigos. Não use a pasta de dados como backup.
 Veja os [critérios](docs/specs/metricas-json-estritas.md).
 
 ## Reprodutibilidade e qualidade
