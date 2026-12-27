@@ -19,7 +19,7 @@ flowchart TD
     B("Atributos e rótulos<br/>features.py")
     C("Pipeline de treino<br/>train.py")
     D("Churn, recomendação e elasticidade<br/>módulos de domínio")
-    S("Preparação temporária e recuperação<br/>publication.py")
+    S("Preparação, checagem de mudanças e recuperação<br/>publication.py")
     E("Modelos e tabelas treinados<br/>artefatos locais")
     F("ModelStore e endpoints FastAPI<br/>api.py")
     A -->|"prepara CSVs e publica via"| S
@@ -125,12 +125,16 @@ zero. O treino valida as métricas e prepara os três modelos e o relatório
 em uma pasta temporária antes de substituir qualquer artefato anterior.
 Falhas de serialização ou gravação nessa preparação preservam a geração
 anterior e limpam o temporário. Antes da publicação final, o treino copia
-os arquivos anteriores e rejeita destinos não regulares. Se uma substituição
-falhar, tenta restaurar os modelos já trocados e remover os recém-criados.
-Se a restauração falhar, preserva as cópias restantes numa pasta privada
+os arquivos anteriores e rejeita destinos não regulares. Compara a identidade
+e os metadados dos destinos durante a preparação, publicação e checagem final;
+se detectar mudança externa, aborta a operação. Se uma substituição falhar,
+tenta restaurar apenas os arquivos ainda iguais à versão publicada e remover
+os recém-criados que não mudaram. Preserva mudanças externas detectadas.
+Se a restauração falhar ou exigir reconciliação, preserva as cópias restantes numa pasta privada
 `.recovery-*` e sinaliza o erro. A publicação é atômica por arquivo, não pelo
 conjunto: não protege contra queda do processo nem leitores/escritores
-concorrentes. Use diretórios confiáveis, execute um treino por vez com a
+concorrentes: verificações de metadados não são bloqueios e não eliminam
+condições de corrida entre a checagem e a substituição. Use diretórios confiáveis, execute um treino por vez com a
 API parada e refaça o treino completo antes de retomá-la após falha. Os três CSVs sintéticos também são preparados integralmente antes da publicação,
 com a mesma recuperação de falhas por arquivo e recusa de destinos não regulares.
 Os CSVs são publicados separadamente dos modelos: falhas posteriores de treino

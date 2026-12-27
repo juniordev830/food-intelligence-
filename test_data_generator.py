@@ -124,3 +124,72 @@ def test_csv_generation_rejects_unknown_names_before_writing(tmp_path):
         save_tables(tables, target)
     assert not target.exists()
     assert not (tmp_path / "outside.csv").exists()
+
+
+def test_csv_concurrent_edit_during_backup_is_not_overwritten(tmp_path, monkeypatch):
+    import shutil
+    from food_intelligence.data_generator import save_tables
+
+    save_tables(_small(seed=1), tmp_path)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    original = shutil.copy2
+
+    def concurrent_edit(source, target):
+        result = original(source, target)
+        if source.name == "products.csv":
+            source.write_bytes(b"concurrent fixture")
+        return result
+
+    monkeypatch.setattr(shutil, "copy2", concurrent_edit)
+    with pytest.raises(RuntimeError, match="alterado"):
+        save_tables(_small(seed=2), tmp_path)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == {
+        **before, "products.csv": b"concurrent fixture"
+    }
+
+
+def test_csv_rollback_preserves_external_edit_and_keeps_backup(tmp_path, monkeypatch):
+    import os
+    from food_intelligence.data_generator import save_tables
+
+    save_tables(_small(seed=1), tmp_path)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    original = os.replace
+
+    def concurrent_edit(source, target):
+        if target == tmp_path / "orders.csv":
+            (tmp_path / "products.csv").write_bytes(b"concurrent fixture")
+            raise OSError("synthetic publication failure")
+        return original(source, target)
+
+    monkeypatch.setattr(os, "replace", concurrent_edit)
+    with pytest.raises(RuntimeError, match="recuperação"):
+        save_tables(_small(seed=2), tmp_path)
+    assert (tmp_path / "products.csv").read_bytes() == b"concurrent fixture"
+    assert (tmp_path / "customers.csv").read_bytes() == before["customers.csv"]
+    assert (tmp_path / "orders.csv").read_bytes() == before["orders.csv"]
+    recovery, = tmp_path.glob(".recovery-*")
+    assert (recovery / "products.csv").read_bytes() == before["products.csv"]
+
+
+def test_csv_external_edit_during_successful_replacement_is_reported(tmp_path, monkeypatch):
+    import os
+    from food_intelligence.data_generator import save_tables
+
+    save_tables(_small(seed=1), tmp_path)
+    before = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    original = os.replace
+
+    def concurrent_edit(source, target):
+        original(source, target)
+        if target == tmp_path / "orders.csv" and source.parent.name.startswith(".dataset-"):
+            (tmp_path / "products.csv").write_bytes(b"concurrent fixture")
+
+    monkeypatch.setattr(os, "replace", concurrent_edit)
+    with pytest.raises(RuntimeError, match="recuperação"):
+        save_tables(_small(seed=2), tmp_path)
+    assert (tmp_path / "products.csv").read_bytes() == b"concurrent fixture"
+    assert (tmp_path / "customers.csv").read_bytes() == before["customers.csv"]
+    assert (tmp_path / "orders.csv").read_bytes() == before["orders.csv"]
+    recovery, = tmp_path.glob(".recovery-*")
+    assert (recovery / "products.csv").read_bytes() == before["products.csv"]
